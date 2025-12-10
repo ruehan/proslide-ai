@@ -14,7 +14,10 @@ interface PresentationState {
   updateSlide: (id: string, updates: Partial<Slide>) => void;
   removeSlide: (id: string) => void;
   setSlides: (slides: Slide[]) => void;
+  reorderSlides: (fromIndex: number, toIndex: number) => void;
   createNewPresentation: (title: string, slides: Slide[]) => void;
+  theme: string;
+  setTheme: (themeId: string) => void;
 }
 
 // Restored Slides from previous version, converted to HTML
@@ -243,9 +246,9 @@ const restoredSlides: Slide[] = [
 ];
 
 const initialPresentation: Presentation = {
-  id: 'restored-default',
-  title: 'AWS Kiro vs. Google Antigravity',
-  slides: restoredSlides,
+  id: 'default',
+  title: 'Untitled Presentation',
+  slides: [],
   createdAt: Date.now(),
 };
 
@@ -254,6 +257,9 @@ export const usePresentationStore = create<PresentationState>()(
     (set, get) => ({
       currentPresentation: initialPresentation,
       currentSlideIndex: 0,
+      theme: 'default',
+
+      setTheme: (themeId: string) => set({ theme: themeId }),
 
       setPresentation: (presentation) => set({ currentPresentation: presentation }),
       
@@ -321,6 +327,38 @@ export const usePresentationStore = create<PresentationState>()(
           },
           currentSlideIndex: 0,
         }));
+      },
+
+      reorderSlides: (fromIndex: number, toIndex: number) => {
+        set((state) => {
+          const slides = [...state.currentPresentation.slides];
+          const [movedSlide] = slides.splice(fromIndex, 1);
+          slides.splice(toIndex, 0, movedSlide);
+
+          // Adjust current index if needed
+          let newIndex = state.currentSlideIndex;
+          if (state.currentSlideIndex === fromIndex) {
+            newIndex = toIndex;
+          } else if (
+            state.currentSlideIndex > fromIndex &&
+            state.currentSlideIndex <= toIndex
+          ) {
+            newIndex -= 1;
+          } else if (
+            state.currentSlideIndex < fromIndex &&
+            state.currentSlideIndex >= toIndex
+          ) {
+            newIndex += 1;
+          }
+
+          return {
+            currentPresentation: {
+              ...state.currentPresentation,
+              slides,
+            },
+            currentSlideIndex: newIndex,
+          };
+        });
       },
 
       createNewPresentation: (title, slides) => {

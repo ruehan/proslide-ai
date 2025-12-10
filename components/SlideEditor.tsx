@@ -2,18 +2,20 @@ import React, { useState } from 'react';
 import { usePresentationStore } from '../store/usePresentationStore';
 import SlideRenderer from './SlideRenderer';
 import { editSlide } from '../services/geminiService';
-import { Wand2, Loader2, Play } from 'lucide-react';
+import { Wand2, Loader2, Play, Palette } from 'lucide-react';
+import { THEMES } from '../utils/themes';
 
 interface SlideEditorProps {
   onStartPresentation: () => void;
 }
 
 const SlideEditor: React.FC<SlideEditorProps> = ({ onStartPresentation }) => {
-  const { currentPresentation, currentSlideIndex, updateSlide } = usePresentationStore();
+  const { currentPresentation, currentSlideIndex, updateSlide, theme, setTheme } = usePresentationStore();
   const currentSlide = currentPresentation.slides[currentSlideIndex];
   
   const [editPrompt, setEditPrompt] = useState('');
   const [isEditing, setIsEditing] = useState(false);
+  const [showThemeMenu, setShowThemeMenu] = useState(false);
 
   if (!currentSlide) {
     return (
@@ -42,14 +44,44 @@ const SlideEditor: React.FC<SlideEditorProps> = ({ onStartPresentation }) => {
   return (
     <div className="flex-1 flex flex-col h-full bg-gray-100 overflow-hidden">
       {/* Toolbar / Header */}
-      <div className="h-14 bg-white border-b border-gray-200 flex items-center px-6 justify-between shrink-0">
+      <div className="h-14 bg-white border-b border-gray-200 flex items-center px-6 justify-between shrink-0 relative z-20">
         <h1 className="font-semibold text-gray-800 truncate max-w-md">
           {currentPresentation.title}
         </h1>
         <div className="flex items-center gap-4">
-            <div className="text-sm text-gray-500">
+            <div className="text-sm text-gray-500 hidden md:block">
             Slide {currentSlideIndex + 1} of {currentPresentation.slides.length}
             </div>
+            
+            {/* Theme Selector */}
+            <div className="relative">
+                <button 
+                    onClick={() => setShowThemeMenu(!showThemeMenu)}
+                    className="flex items-center gap-2 px-3 py-1.5 bg-gray-100 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-200 transition-colors"
+                >
+                    <Palette size={14} />
+                    Theme
+                </button>
+                
+                {showThemeMenu && (
+                    <div className="absolute top-full right-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-200 py-1 overflow-hidden">
+                        {THEMES.map((t) => (
+                            <button
+                                key={t.id}
+                                onClick={() => {
+                                    setTheme(t.id);
+                                    setShowThemeMenu(false);
+                                }}
+                                className={`w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-gray-50 ${theme === t.id ? 'text-blue-600 font-medium bg-blue-50' : 'text-gray-700'}`}
+                            >
+                                <div className={`w-3 h-3 rounded-full bg-${t.colors.primary}`} />
+                                {t.name}
+                            </button>
+                        ))}
+                    </div>
+                )}
+            </div>
+
             <button
                 onClick={onStartPresentation}
                 className="flex items-center gap-2 px-4 py-1.5 bg-slate-800 text-white text-sm font-medium rounded-lg hover:bg-slate-700 transition-colors"
@@ -61,7 +93,7 @@ const SlideEditor: React.FC<SlideEditorProps> = ({ onStartPresentation }) => {
       </div>
 
       {/* Main Canvas */}
-      <div className="flex-1 flex items-center justify-center p-8 overflow-auto">
+      <div className="flex-1 flex items-center justify-center p-8 overflow-auto" onClick={() => setShowThemeMenu(false)}>
         <div className="w-full max-w-5xl aspect-video shadow-2xl">
            <SlideRenderer slide={currentSlide} />
         </div>

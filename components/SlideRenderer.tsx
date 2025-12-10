@@ -1,56 +1,34 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Slide } from '../types';
+import { usePresentationStore } from '../store/usePresentationStore';
+import { applyTheme } from '../utils/themes';
 
 interface SlideRendererProps {
   slide: Slide;
-  scale?: number;
   mode?: 'editor' | 'preview' | 'presentation';
 }
 
 const SlideRenderer: React.FC<SlideRendererProps> = ({ slide, mode = 'editor' }) => {
-  // Base resolution for consistent rendering
-  const BASE_WIDTH = 1280;
-  const BASE_HEIGHT = 720;
+  const { theme } = usePresentationStore();
+
+  // Apply theme to content
+  const themedContent = useMemo(() => {
+    return applyTheme(slide.content, theme);
+  }, [slide.content, theme]);
 
   return (
     <div 
-      className="relative bg-white shadow-2xl overflow-hidden"
+      className="relative bg-white shadow-2xl overflow-hidden flex items-center justify-center bg-gray-900"
       style={{
         width: '100%',
         height: '100%',
         aspectRatio: '16/9',
       }}
     >
-      {/* 
-        Scaling Container 
-        We render the content at 1280x720 and scale it to fit the parent container.
-        This ensures text and layout look exactly the same at any size (thumbnail or fullscreen).
-      */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: `${BASE_WIDTH}px`,
-          height: `${BASE_HEIGHT}px`,
-          transform: `scale(var(--slide-scale))`,
-          transformOrigin: 'top left',
-        }}
-        // We use a CSS variable for scale to allow the parent to control it dynamically via ResizeObserver if needed,
-        // but for now we can calculate it via JS or just let the parent handle the container size.
-        // Actually, a simpler way for React is to use a ref to measure parent, but let's try a pure CSS approach if possible?
-        // No, `container-type` is too new. Let's use a wrapper that calculates scale.
-      />
-      
-      {/* 
-         Wait, the previous approach was simpler but didn't handle text size.
-         Let's try a different approach:
-         The parent provides the container. We render a 1280x720 box inside, and use `transform: scale()` to fit the parent.
-      */}
       <FitToParent>
         <div 
             className="w-[1280px] h-[720px] bg-white text-slate-900"
-            dangerouslySetInnerHTML={{ __html: slide.content }} 
+            dangerouslySetInnerHTML={{ __html: themedContent }} 
         />
       </FitToParent>
     </div>
