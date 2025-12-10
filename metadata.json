@@ -1,0 +1,5 @@
+{
+  "name": "ProSlide AI",
+  "description": "Professional presentation generator using Gemini 2.5 Flash to create business-ready slide decks from prompts.",
+  "requestFramePermissions": []
+}
