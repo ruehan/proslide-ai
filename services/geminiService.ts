@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type, Schema } from "@google/genai";
-import { SlideContent, SlideLayout } from "../types";
+import { Slide } from "../types";
+import { v4 as uuidv4 } from 'uuid';
 
-// Define the schema for the Gemini response
 const slideSchema: Schema = {
   type: Type.OBJECT,
   properties: {
@@ -10,60 +10,44 @@ const slideSchema: Schema = {
       items: {
         type: Type.OBJECT,
         properties: {
-          title: { type: Type.STRING, description: "The main headline of the slide" },
-          subtitle: { type: Type.STRING, description: "A supporting sub-headline or context" },
-          layout: { 
+          content: { 
             type: Type.STRING, 
-            enum: [
-              SlideLayout.TITLE, 
-              SlideLayout.BULLETS, 
-              SlideLayout.TABLE, 
-              SlideLayout.PROCESS, 
-              SlideLayout.CONCLUSION
-            ],
-            description: "The visual layout structure of the slide"
+            description: "Full HTML content for the slide. Must use Tailwind CSS for styling. Should be a <div> that fills the 100% height and width. Use flexbox/grid for layout. Font size should be large enough for presentation (e.g., text-4xl for titles, text-2xl for body). Use a variety of layouts (title, bullets, split, image placeholder, etc.)." 
           },
-          bullets: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-            description: "List of key points (for BULLETS or CONCLUSION layout)"
-          },
-          table: {
-            type: Type.OBJECT,
-            properties: {
-              headers: { type: Type.ARRAY, items: { type: Type.STRING } },
-              rows: { 
-                type: Type.ARRAY, 
-                items: { 
-                  type: Type.ARRAY, 
-                  items: { type: Type.STRING } 
-                } 
-              }
-            },
-            description: "Data for comparison tables (for TABLE layout)"
-          },
-          processSteps: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                title: { type: Type.STRING },
-                description: { type: Type.STRING }
-              }
-            },
-            description: "Steps in a workflow (for PROCESS layout)"
-          },
-          footer: { type: Type.STRING, description: "Small footer note, e.g., 'Confidential' or page context" }
+          notes: { type: Type.STRING, description: "Speaker notes for this slide" },
+          theme: { type: Type.STRING, description: "Theme color or style name used" }
         },
-        required: ["title", "layout"]
+        required: ["content"]
       }
     }
   },
   required: ["slides"]
 };
 
-export const generatePresentationContent = async (topic: string): Promise<SlideContent[]> => {
-  const apiKey = process.env.API_KEY;
+const singleSlideSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    content: { type: Type.STRING, description: "Full HTML content for the slide." },
+    notes: { type: Type.STRING }
+  },
+  required: ["content"]
+};
+
+const SYSTEM_INSTRUCTION = `
+You are an expert presentation designer. You generate high-quality, visually stunning presentation slides using HTML and Tailwind CSS.
+The slides will be rendered in a 16:9 container.
+- Use Tailwind CSS for all styling.
+- Ensure fonts are large and readable (minimum text-xl for body, text-4xl for titles).
+- Use modern, professional color palettes.
+- Use Flexbox and Grid to create interesting layouts.
+- Do NOT include <html>, <head>, or <body> tags. Just the root <div> for the slide.
+- The root <div> should have 'h-full w-full p-12 bg-white' (or other background) classes.
+- For images, use placeholders like <div class="bg-gray-200 ...">Image Placeholder</div> or unsplash source URLs if appropriate (but placeholders are safer).
+- Create a cohesive theme across the slides.
+`;
+
+export const generatePresentation = async (topic: string): Promise<Slide[]> => {
+  const apiKey = process.env.GEMINI_API_KEY; // Updated env var name
   if (!apiKey) {
     throw new Error("API Key is missing.");
   }
@@ -72,38 +56,100 @@ export const generatePresentationContent = async (topic: string): Promise<SlideC
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: `Generate a professional business presentation based on the following request. 
-      
-      Request: ${topic}
-      
-      Guidelines:
-      1. Language: Use the same language as the Request (likely Korean).
-      2. Tone: Professional, clean, corporate, concise.
-      3. Structure: 
-         - Start with a Title Slide.
-         - Use Bullet points for definitions and lists.
-         - Use Table layout for comparisons (specifically "Kiro vs Antigravity" if mentioned).
-         - Use Process layout for workflows (specifically "AI Studio Design" if mentioned).
-      4. Content: Focus on clarity and brevity. Avoid long paragraphs.
-      `,
+      model: 'gemini-2.5-flash-lite',
+      contents: `Create a professional presentation about: ${topic}. Generate 5-8 slides including a Title slide, Agenda, Content slides, and a Conclusion.`,
       config: {
         responseMimeType: "application/json",
         responseSchema: slideSchema,
-        temperature: 0.3, // Low temperature for consistent, factual output
+        systemInstruction: SYSTEM_INSTRUCTION,
+        temperature: 0.4,
       }
     });
 
     const jsonText = response.text;
-    if (!jsonText) {
-      throw new Error("No content generated");
-    }
+    if (!jsonText) throw new Error("No content generated");
 
     const parsed = JSON.parse(jsonText);
-    return parsed.slides || [];
+    return parsed.slides.map((s: any) => ({
+      id: uuidv4(),
+      content: s.content,
+      notes: s.notes,
+      theme: s.theme
+    }));
 
   } catch (error) {
     console.error("Gemini Generation Error:", error);
     throw error;
   }
 };
+
+export const editSlide = async (currentContent: string, instruction: string): Promise<string> => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("API Key is missing.");
+
+  const ai = new GoogleGenAI({ apiKey });
+
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash-lite',
+      contents: `
+      Current Slide HTML:
+      ${currentContent}
+
+      Instruction: ${instruction}
+
+      Return the updated HTML for the slide. Maintain the general style but apply the requested changes.
+      `,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: singleSlideSchema,
+        systemInstruction: SYSTEM_INSTRUCTION,
+        temperature: 0.4,
+      }
+    });
+
+    const jsonText = response.text;
+    if (!jsonText) throw new Error("No content generated");
+
+    const parsed = JSON.parse(jsonText);
+    return parsed.content;
+
+  } catch (error) {
+    console.error("Gemini Edit Error:", error);
+    throw error;
+  }
+};
+
+export const generateSingleSlide = async (topic: string): Promise<Slide> => {
+   const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("API Key is missing.");
+
+  const ai = new GoogleGenAI({ apiKey });
+
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash-lite',
+      contents: `Create a single slide about: ${topic}.`,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: singleSlideSchema,
+        systemInstruction: SYSTEM_INSTRUCTION,
+        temperature: 0.4,
+      }
+    });
+
+    const jsonText = response.text;
+    if (!jsonText) throw new Error("No content generated");
+
+    const parsed = JSON.parse(jsonText);
+    return {
+      id: uuidv4(),
+      content: parsed.content,
+      notes: parsed.notes
+    };
+
+  } catch (error) {
+    console.error("Gemini Single Slide Error:", error);
+    throw error;
+  }
+}
